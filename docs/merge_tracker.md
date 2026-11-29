@@ -12,6 +12,9 @@ This file records improvement work brought into `main` and local work that is st
 | 2026-11-26 | `origin/experiment/aiss-ablation` (`8aeb595`) | AISS on/off ablation data, analysis, report, and plots | Merged into `main`; source branch kept |
 | 2026-11-26 | `origin/experiment/E02-deepboot-afe` (`d589451`) | E02 result branch history | Merged into `main`; result files already matched the consolidated results |
 | 2026-11-26 | `origin/experiment/E_04-deepboot-workload-scaling` (`7c754d4`) | E04 workload scaling branch history | Merged into `main`; result files already matched the consolidated results |
+| 2026-11-29 | `improve/size-aware-v2` (`fc6aa8e`), includes `ourimplementation` (`277ae3b`) and `audit/size-aware-review` (`9d5c842`) | Size-aware ATS-I reclaiming, AFE cost profiles, restart-cost-aware DP (R1), review scripts, 4 small.csv v2 runs, `docs/LIMITATION_IMPROVEMENT_REPORT.md` | Merged into `main` (`689a9e2`); dashboard untouched |
+
+On 2026-11-29 the fully merged experiment branches (E02, E03, E04, E_04, aiss-ablation, person5/pollux-overhead, qurat and four local branches) were deleted after checking that each was an ancestor of `main`. Their history stays in `main`.
 
 ## Waiting for review
 

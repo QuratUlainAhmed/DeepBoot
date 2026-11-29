@@ -10,7 +10,12 @@ We reproduced and audited **DeepBoot** (IEEE TPDS 2023), a GPU-cluster scheduler
 - the paper's GPU-level inference allocation beats the repository's "random" path by 5% in training JCT;
 - Pollux's genetic optimizer is far slower per decision, but the simulator never charges that time.
 
-We propose a restart-cost-aware training scheduler as our extension.
+We then implemented and evaluated three extensions:
+- size-aware protection during ATS-I GPU reclaiming;
+- measured restart-cost profiles;
+- a restart-cost-aware training scheduler (R1).
+
+The best variant lowered training mean JCT by 2.5% and P95 JCT by 10.3% without affecting inference latency. Full results are in `docs/LIMITATION_IMPROVEMENT_REPORT.md`.
 
 ## Our research contribution (one paragraph)
 We contribute three things:
@@ -18,7 +23,7 @@ We contribute three things:
 2. Two controlled ablations the paper does not report directly: AISS warm-pod reuse with its effect on inference latency, and ATS-I vs the implemented RANDOM path with matched hash seeds.
 3. Identification of two implementation-level limitations, each with direct evidence. First, the training scheduler applies a constant 10-s restart penalty to every job, while ImageNet jobs restart about 200+ times each. Second, the simulator does not model scheduling latency.
 
-The extension (R1) is **proposed, not yet implemented or evaluated**.
+4. Three implemented, opt-in extensions with a controlled evaluation on small.csv (`docs/LIMITATION_IMPROVEMENT_REPORT.md`). With every flag off, the simulator gives exactly the original output; we checked this on all 3,360 jobs.
 
 ## Caveats to state during the talk
 - Simulator results only: GPU utilisation figures are simulated counters, not hardware telemetry.
@@ -178,41 +183,41 @@ The extension (R1) is **proposed, not yet implemented or evaluated**.
   - ImageNet: ≈200–230 restarts **per job**; 4 jobs ≈ 40% of total training JCT
   - Restart overhead is the paper's own core motivation
 - **Visual:** bar chart of restarts per job by application (E01: ImageNet ≈229, YOLOv3 ≈62, others ≤ 17).
-- **Presenter notes:** this is a code-level observation backed by raw restart counts. That an improvement exists is a **hypothesis**.
+- **Presenter notes:** this is a code-level observation backed by raw restart counts. Slides 15–16 show what happened when we fixed it.
 - **Sources:** Report §8.3, §11 (R1); `dp.py:111–148`; E01 `jobinfo.log`.
 
-### Slide 15: Proposed Improvement: Restart-Cost-Aware ATS-T
-- **Main message:** make the knapsack penalty reflect each job's real rescale cost.
+### Slide 15: Our Improvements (Implemented)
+- **Main message:** two schedulers decide where GPUs go. We made both aware of what an interruption costs.
 - **Bullets:**
-  - Replace the constant 10 s with the per-application expected rescale cost (AFE-aware)
-  - Optional: minimum dwell time / hysteresis before resizing again
-  - Local change to `dp.py` (≈10–20 lines)
-  - Status: **proposed, not implemented**
-- **Visual:** formula: f = (age − restarts · d_app)/(age + d_app), with d_app = FIRST/NEXT_DELAY.
-- **Presenter notes:** secondary contribution (R2): latency-aware simulation, so that scheduler speed affects simulated outcomes. This is needed to test the paper's main argument against Pollux.
-- **Sources:** Report §11, §12.4.
+  - **Size-aware ATS-I:** when inference takes GPUs back, jobs that are costly to interrupt are protected: weight = 1 + 0.5 × (0.4·restart cost + 0.3·restarts + 0.3·run time)
+  - **Cost profiles:** `--cost-profile` loads measured restart costs for each hardware/network setup
+  - **R1, restart-cost-aware ATS-T:** the DP penalty uses each job's real (AFE-aware) rescale cost instead of 10 s
+  - All are opt-in flags; with them off, results are identical to the original
+- **Visual:** a diagram of ATS-T (every 60 s) and ATS-I (on inference arrival), showing where each change applies.
+- **Presenter notes:** v1 protected jobs only in ATS-I. ATS-T reallocates every 60 s and undid that protection, so we added R1. A review of v1 showed the restart-count term moved the damage from one ImageNet job to another, so we tested removing it.
+- **Sources:** `docs/LIMITATION_IMPROVEMENT_REPORT.md` §4–§6.
 
-### Slide 16: Evaluation Plan
-- **Main message:** controlled, seeded, metric-complete evaluation against verified baselines.
-- **Bullets:**
-  - Baselines: E01 (AFE off) and E08 (AFE on), unchanged code
-  - 3 `PYTHONHASHSEED`s; small, then middle workload
-  - Metrics: training mean/P50/P95, ImageNet JCT, restarts, rescale delay, real GPU %, inference latency
-  - First: run the missing pure-train baseline (`--policy pollux`, 8 × 4) and an AFE=1 determinism check
-- **Visual:** experiment matrix table.
-- **Presenter notes:** success criterion: fewer restarts and lower P95/ImageNet JCT without worse median JCT. Report all seeds, not only means.
-- **Sources:** Report §12.3–12.4.
+### Slide 16: Results
+- **Main message:** a better tail with no cost to inference; R1 shows that the constant penalty also acts as a stabiliser.
+- **Bullets (small.csv, AFE 1, vs original DeepBoot):**
+  - Size-aware, no restart-count term: **mean −2.5%, P95 −10.3%**, inference unchanged, restarts +2.7% (**best overall**)
+  - v1 size-aware: mean −1.6%, P95 −14.3%, but imagenet-157 +22% JCT
+  - R1: P95 −15.0%, but restarts +32% and imagenet-126 thrashes (468 restarts)
+  - R1 + size-aware: worse than either alone
+- **Visual:** a grouped bar chart of mean and P95 for each run, plus a restarts bar.
+- **Presenter notes:** with AFE on, real restart costs (1–5 s) are below the constant 10 s, so R1 *weakens* the penalty and DP rescales more often. A correct cost model therefore also needs hysteresis. Removing the restart-count term cut the imagenet-157 slowdown by about 30%. One deterministic trace and one run per setting: the results describe this trace and do not prove cause and effect.
+- **Sources:** `docs/LIMITATION_IMPROVEMENT_REPORT.md` §7; `experiment/results/size_aware_review/summary.csv`.
 
 ### Slide 17: Conclusion and Future Work
-- **Main message:** a partial but honest reproduction, with a concrete, evidence-based extension.
+- **Main message:** a faithful reproduction, plus implemented extensions with honest, measured results.
 - **Bullets:**
   - DeepBoot's small-scale numbers reproduce in the authors' simulator
   - Our studies add inference-latency and allocation evidence the paper lacks
-  - Simulator gaps: no decision latency; restart costs and workload ratio differ from the paper
-  - Next: baseline run → restart-aware ATS-T → latency-aware simulation
-- **Visual:** roadmap arrow with three steps.
-- **Presenter notes:** end with what is still unknown: the 38% claim, AFS/Pollux absolute gaps, E02 vs E08.
-- **Sources:** Report §13.
+  - Size-aware protection improves tail JCT; R1 needs hysteresis to avoid thrashing
+  - Next: R1 with a minimum dwell time and under AFE 0; fairness between equally large jobs; middle.csv; measured cost profiles; latency-aware simulation (R2)
+- **Visual:** a roadmap arrow.
+- **Presenter notes:** end with what is still unknown: the 38% claim, AFS/Pollux absolute gaps, E02 vs E08 (E08 was produced on Windows; every other run on Linux).
+- **Sources:** Report §13; `docs/LIMITATION_IMPROVEMENT_REPORT.md` §10.
 
 ---
 
