@@ -34,8 +34,11 @@ class DeepBoot(object): # Use DP to calculate
         self.nodes = None
         self.total_gpus = None
         self.sched_train = True
-        self.infer_schedule = True 
-    
+        self.infer_schedule = True
+        # R1: when True, the restart penalty uses each job's modelled restart
+        # cost instead of the constant 10 s used for every application.
+        self.restart_cost_aware = False
+
     def select_node(self, num_replica, free_gpus):
         '''
         num_replica: gpus needed by current tasks
@@ -120,12 +123,22 @@ class DeepBoot(object): # Use DP to calculate
             age = info.age
             delay = 10
             factor = max(age - num_restarts * delay, 0.0) / (age + delay)
-            
+            cost_fn = getattr(info, "rescale_cost_fn", None)
+            use_real_cost = self.restart_cost_aware and cost_fn is not None
+            if use_real_cost:
+                # Past loss: restarts x this application's modelled restart cost.
+                past_loss = num_restarts * getattr(info, "restart_cost_seconds", delay)
+
             for w in range(1,info.max_replicas + 1):
                 temp_w.append(w)
                 speedup = self._get_speedup(info,w)
                 if job not in prev_allocations or w != len(prev_allocations[job]):
-                    speedup *= factor
+                    if use_real_cost:
+                        # Upcoming loss: the delay the simulator would charge
+                        # for moving this job to w GPUs (AFE-aware).
+                        speedup *= max(age - past_loss, 0.0) / (age + cost_fn(w))
+                    else:
+                        speedup *= factor
                     
                 temp_v.append(speedup)
         

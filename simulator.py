@@ -881,10 +881,13 @@ class Cluster(object):
         return job_infos
 
     def get_pollux_job_info(self, job):
+        # Use the job's own delay fields so a loaded --cost-profile also drives
+        # the size-aware restart-cost estimate. Without a profile these equal
+        # NEXT_DELAY / APPLICATIONS_DELAY, so default behaviour is unchanged.
         restart_cost_seconds = (
-            NEXT_DELAY[job.application.name]
+            job.next_rescale_delay
             if AFE
-            else APPLICATIONS_DELAY[job.application.name]
+            else job.allocation_update_delay
         )
         job_info = JobInfo(
             job=job,
@@ -907,6 +910,17 @@ class Cluster(object):
         if job.application.name == "ncf":
             job_info.max_replicas = 1
         job_info.age = self.current_time - job.submission_time
+        # Delay the simulator would charge if this job moved to w GPUs. Used by
+        # the opt-in restart-cost-aware DP penalty (--restart_cost_aware_dp).
+        if AFE:
+            current = tuple(job.placement)
+            job_info.rescale_cost_fn = (
+                lambda w, j=job, cur=current: j.calculate_rescale_time(cur, (w,))
+            )
+        else:
+            job_info.rescale_cost_fn = (
+                lambda w, d=job.allocation_update_delay: d
+            )
         return job_info
 
     def get_optimus_job_info(self, job):
@@ -1126,6 +1140,7 @@ def simulate(args):
 
     elif args.policy == 'dp':
         policy = DeepBoot()
+        policy.restart_cost_aware = bool(args.restart_cost_aware_dp)
 
     else:
         policy = PolluxPolicy()
@@ -1276,6 +1291,10 @@ if __name__ == "__main__":
                         help="weight for accumulated execution time in size-aware protection")
     parser.add_argument("--size_aware_strength", type=float, default=0.5,
                         help="maximum relative ATS-I speedup weight increase for protected jobs")
+    parser.add_argument("--restart_cost_aware_dp", type=int, choices=[0, 1],
+                        default=0,
+                        help="DP (ATS-T) restart penalty uses each job's modelled restart "
+                             "cost instead of the constant 10 s")
 
     parser.add_argument("--log_file", type=int, default=0,
                         help="log out")
