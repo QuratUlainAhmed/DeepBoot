@@ -26,7 +26,7 @@ def page(title: str, icon: str = "🧭", live_sidebar: bool = True):
         else:
             st.caption("Live clock and step count are shown in the main panel.")
         st.caption("Done ✓" if ctl.is_complete() else ("Stopped: research-code error" if ctl.error else "In progress"))
-        st.caption("One shared simulation per server. Change it on the Home page.")
+        st.caption("One shared simulation per server. Set it up with ⚙️ New simulation on Follow a Job.")
     if ctl.error:
         st.error(f"The research simulator raised **{ctl.error['type']}** at simulated t = {ctl.error['clock']} s: "
                  f"{ctl.error['message'] or '(no message)'}. The traceback shows where in the research code it was raised. "
