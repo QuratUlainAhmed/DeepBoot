@@ -1,3 +1,5 @@
+ Current task: dashboard redesign. For anything in dashboard/, follow dashboard/CLAUDE.md instead of this file.
+
 # CLAUDE.md — DeepBoot Research Audit & Documentation Agent
 
 ## 1. Your Role
