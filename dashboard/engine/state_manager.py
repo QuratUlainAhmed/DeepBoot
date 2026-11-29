@@ -61,14 +61,24 @@ def reset_simulation() -> None:
             s["generation"] += 1
 
 
+def default_config() -> SimConfig:
+    """Full DeepBoot: ATS-T (dp) + ATS-I, AFE on, AISS on; other flags at CLI defaults."""
+    return SimConfig(policy="dp", AFE=1, AISS=1, workload="reduced small.csv")
+
+
+def new_default_simulation() -> SimulationController:
+    """(Re)create the default demo from t = 0: reduced small.csv, full DeepBoot."""
+    w = reduced_scenario(load_workload("small"))
+    return new_simulation(w, default_config(),
+                          {"label": "Reduced small.csv (8 training jobs, inference ≤ 1800 s) · full DeepBoot",
+                           "base": "small", "n_training": 8, "window": 1800, "exclude_imagenet": True})
+
+
 def ensure_default() -> SimulationController:
-    """Create the default demo (reduced small.csv, DeepBoot defaults) if none exists."""
+    """Create the default demo if none exists."""
     ctl = controller()
     if ctl is None:
-        w = reduced_scenario(load_workload("small"))
-        ctl = new_simulation(w, SimConfig(policy="dp", workload="reduced small.csv"),
-                             {"label": "Reduced small.csv (8 training jobs, inference ≤ 1800 s)", "base": "small",
-                              "n_training": 8, "window": 1800, "exclude_imagenet": True})
+        ctl = new_default_simulation()
     sync_session()
     return ctl
 
