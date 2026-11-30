@@ -79,7 +79,7 @@ def view():
     with st.expander("Advanced controls"):
         a1, a2, a3, a4 = st.columns([1.4, 1.2, 1, 0.8])
         speed = a1.select_slider("Playback speed (scheduling steps per second)", SPEEDS,
-                                 value=2, key="speed")
+                                 value=1, key="speed")
         to_end = a2.toggle("Run until all jobs complete", value=False)
         target = a3.number_input("…or until simulated time (s)", min_value=ctl.cluster.clock + 1,
                                  value=ctl.cluster.clock + 600, step=60, disabled=to_end)
@@ -328,4 +328,4 @@ def history():
             st.markdown(event_line(e))
 
 
-st.fragment(run_every=1.0 if ctl.playing and not ctl.blocked() else None)(view)()
+st.fragment(run_every=2.5 if ctl.playing and not ctl.blocked() else None)(view)()
